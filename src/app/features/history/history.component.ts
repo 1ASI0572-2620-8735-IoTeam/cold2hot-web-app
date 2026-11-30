@@ -60,7 +60,7 @@ import { TelemetryService } from '../../core/services/telemetry.service';
           </span>
           <span class="c-num">{{ r.thermal.readings }}</span>
           <span class="c-state" [class.bad]="!ok(r)">{{ ok(r) ? 'Íntegra' : (r.thermal.breaches ? r.thermal.breaches + (r.thermal.breaches === 1 ? ' desvío' : ' desvíos') : 'Con alertas') }}</span>
-          <span class="c-status">{{ r.status === 'DELIVERED' ? 'Entregado' : r.status === 'IN_TRANSIT' ? 'En ruta' : 'Cancelado' }}</span>
+          <span class="c-status">{{ r.status === 'DELIVERED' ? 'Entregado' : r.status === 'IN_TRANSIT' ? 'En ruta' : r.status === 'PENDING' ? 'Pendiente' : 'Cancelado' }}</span>
           <span class="acts">
             <button class="icon-btn" type="button" [disabled]="!r.evidence" (click)="evidence.set(r)" [attr.aria-label]="'Ver evidencia de ' + r.shipmentId" [title]="r.evidence ? 'Ver foto de entrega' : 'Sin evidencia'">
               <app-icon name="image" [size]="17" />

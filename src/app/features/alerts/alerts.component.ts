@@ -11,14 +11,16 @@ const TITLES: Record<AlertItem['type'], string> = {
   TEMP_BREACH: 'Desvío térmico',
   LID_OPEN: 'Tapa abierta',
   UNAUTHORIZED_ACCESS: 'Apertura no autorizada',
-  LOW_BATTERY: 'Batería baja'
+  LOW_BATTERY: 'Batería baja',
+  SENSOR_FAULT: 'Falla del sensor'
 };
 
 const ICONS: Record<AlertItem['type'], string> = {
   TEMP_BREACH: 'thermometer',
   LID_OPEN: 'unlock',
   UNAUTHORIZED_ACCESS: 'shield',
-  LOW_BATTERY: 'battery'
+  LOW_BATTERY: 'battery',
+  SENSOR_FAULT: 'thermometer'
 };
 
 /** Resume el mensaje del backend en pocas palabras. */
@@ -36,6 +38,7 @@ const shortDetail = (a: AlertItem): string => {
     if (m) return `${m[1]}% de carga`;
   }
   if (a.type === 'LID_OPEN') return 'Sin OTP válido';
+  if (a.type === 'SENSOR_FAULT') return 'DS18B20 sin respuesta';
   if (a.type === 'UNAUTHORIZED_ACCESS') return a.message.toLowerCase().includes('forzada') ? 'Apertura forzada' : 'Sin OTP · paquete ausente';
   return a.message;
 };
