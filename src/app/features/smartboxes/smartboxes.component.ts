@@ -53,6 +53,14 @@ import { SmartBox } from '../../core/models/shipment.model';
               <span class="meta-label">{{ t('box_mac') }}:</span>
               <span class="meta-val code-text">{{ box.macAddress }}</span>
             </div>
+            <div class="meta-row">
+              <span class="meta-label">Conexión:</span>
+              <span class="meta-val">{{ box.live?.online ? 'En línea' : 'Sin señal' }}</span>
+            </div>
+            <div class="meta-row" *ngIf="box.live?.online">
+              <span class="meta-label">Carga · Cerrojo:</span>
+              <span class="meta-val">{{ box.live!.packagePresent ? 'Detectada' : 'Sin carga' }} · {{ box.live!.locked ? 'Bloqueado' : 'Liberado' }}</span>
+            </div>
             <div class="meta-row" *ngIf="box.assignedShipmentId">
               <span class="meta-label">Envío Asignado:</span>
               <span class="meta-val font-display text-hot">{{ box.assignedShipmentId }}</span>

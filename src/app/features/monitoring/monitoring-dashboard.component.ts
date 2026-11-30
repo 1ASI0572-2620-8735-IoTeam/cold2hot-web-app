@@ -123,16 +123,15 @@ import { NewShipmentModalComponent } from './new-shipment-modal.component';
                 </span>
               </div>
               <ng-container *ngIf="selectedShipment.live as l; else neverSeen">
-                <div class="kv"><span>Etapa</span><strong>{{ stageLabel(l.stage) }}</strong></div>
+                <div class="kv"><span>Carga</span><strong [class.ok]="l.packagePresent">{{ l.packagePresent ? 'Detectada' : 'Sin carga' }}</strong></div>
                 <div class="kv"><span>Cerrojo</span><strong>{{ l.locked ? 'Bloqueado' : 'Liberado' }}</strong></div>
-                <div class="kv"><span>Tapa</span><strong>{{ l.lidOpen ? 'Abierta' : 'Cerrada' }}</strong></div>
-                <div class="kv"><span>Paquete</span><strong>{{ l.packagePresent ? 'Detectado' : 'No detectado' }}</strong></div>
+                <div class="kv"><span>Etapa</span><strong>{{ stageLabel(l.stage) }}</strong></div>
                 <div class="kv"><span>Peltier</span><strong>{{ l.peltier === 'enfriando' ? 'Enfriando' : l.peltier === 'calentando' ? 'Calentando' : 'Apagada' }}{{ l.fan ? ' · ventilador encendido' : '' }}</strong></div>
               </ng-container>
               <ng-template #neverSeen><p class="box-hint">La caja aún no se conectó.</p></ng-template>
               <p *ngIf="selectedShipment.status === 'PENDING'" class="box-hint">
                 <ng-container *ngIf="selectedShipment.live?.online; else waitingBox">
-                  Pendiente de carga: al poner el pedido se activa el electroimán; al cerrar la tapa la caja queda bloqueada, el envío pasa a "En ruta" y arranca la Peltier.
+                  Pendiente de carga: cuando el sensor infrarrojo detecta el pedido, el cerrojo se bloquea, el envío pasa a "En ruta" y arranca la Peltier.
                 </ng-container>
                 <ng-template #waitingBox>Pendiente: el despacho espera hasta 60 minutos a que la caja se encienda con Wi-Fi.</ng-template>
               </p>
@@ -402,6 +401,7 @@ import { NewShipmentModalComponent } from './new-shipment-modal.component';
     .box-state-head .chart-title { margin-bottom: 0; }
     .kv { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); padding: 6px 0; border-bottom: 1px solid var(--line); }
     .kv strong { color: var(--ink); font-weight: 600; }
+    .kv strong.ok { color: var(--ok); }
     .box-hint { font-size: 12px; color: var(--muted); line-height: 1.5; }
     .btn-cancel { margin-top: 6px; }
     .box-error { font-size: 12px; color: var(--danger); }
@@ -566,7 +566,7 @@ export class MonitoringDashboardComponent {
   }
 
   stageLabel(stage: string | null): string {
-    return stage === 'cargando' ? 'Esperando el pedido' : stage === 'en_ruta' ? 'Bloqueada en ruta' : stage === 'desbloqueada' ? 'Desbloqueada con OTP' : 'Libre';
+    return stage === 'cargando' ? 'Esperando la carga' : stage === 'en_ruta' ? 'En ruta, cerrojo bloqueado' : stage === 'desbloqueada' ? 'Cerrojo liberado con OTP' : 'Libre, sin envío';
   }
 
   async cancel(s: Shipment) {
