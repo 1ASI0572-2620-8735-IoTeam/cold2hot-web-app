@@ -154,11 +154,13 @@ export class CustodyOverviewComponent {
     const available = boxes.filter(b => b.status === 'AVAILABLE').length;
     const inUse = boxes.filter(b => b.status === 'IN_TRANSIT');
     const avgBattery = inUse.length ? Math.round(inUse.reduce((a, b) => a + b.batteryLevel, 0) / inUse.length) : null;
-    const unlocked = shipments.filter(s => s.lockStatus === 'UNLOCKED').length;
+    const pending = shipments.filter(s => s.status === 'PENDING').length;
+    const enRoute = shipments.length - pending;
+    const unlocked = shipments.filter(s => s.status !== 'PENDING' && s.lockStatus === 'UNLOCKED').length;
     const breaches = shipments.reduce((n, s) => n + s.history.filter(h => h.temperature < s.targetMinTemp || h.temperature > s.targetMaxTemp).length, 0);
 
     return [
-      { label: 'En ruta', value: String(shipments.length), hint: 'Despachos en ruta con SmartBox asignada.', badge: shipments.length ? 'Activos' : 'Ninguno', tone: shipments.length ? 'cold' : 'neutral', link: '/dashboard/monitoring' },
+      { label: 'En ruta', value: String(enRoute), hint: 'Despachos en ruta con la SmartBox bloqueada. Los pendientes esperan que la caja se cargue.', badge: pending ? `${pending} pendiente${pending > 1 ? 's' : ''}` : enRoute ? 'Activos' : 'Ninguno', tone: enRoute || pending ? 'cold' : 'neutral', link: '/dashboard/monitoring' },
       { label: 'Alertas', value: String(critical), hint: 'Desvíos térmicos o aperturas no autorizadas.', badge: critical ? 'Críticas' : 'Ninguna', tone: critical ? 'danger' : 'ok', link: '/dashboard/alerts' },
       { label: 'Cajas libres', value: String(available), hint: 'Listas para asignar a un nuevo envío.', badge: available ? 'Disponibles' : 'Agotadas', tone: available ? 'cold' : 'hot', link: '/dashboard/smartboxes' },
       { label: 'Batería', value: avgBattery === null ? '—' : avgBattery + '%', hint: 'Promedio de las cajas que están en ruta.', badge: avgBattery === null ? 'Sin datos' : avgBattery >= 30 ? 'Estable' : 'Baja', tone: avgBattery === null ? 'neutral' : avgBattery >= 30 ? 'ok' : 'hot', link: '/dashboard/smartboxes' },
