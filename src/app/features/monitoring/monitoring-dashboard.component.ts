@@ -132,7 +132,7 @@ import { NewShipmentModalComponent } from './new-shipment-modal.component';
               <ng-template #neverSeen><p class="box-hint">La caja aún no se conectó.</p></ng-template>
               <p *ngIf="selectedShipment.status === 'PENDING'" class="box-hint">
                 <ng-container *ngIf="selectedShipment.live?.online; else waitingBox">
-                  Pendiente de carga: al cerrar la tapa con el pedido dentro, la caja se bloquea y el envío pasa a "En ruta".
+                  Pendiente de carga: al poner el pedido se activa el electroimán; al cerrar la tapa la caja queda bloqueada, el envío pasa a "En ruta" y arranca la Peltier.
                 </ng-container>
                 <ng-template #waitingBox>Pendiente: el despacho espera hasta 60 minutos a que la caja se encienda con Wi-Fi.</ng-template>
               </p>
