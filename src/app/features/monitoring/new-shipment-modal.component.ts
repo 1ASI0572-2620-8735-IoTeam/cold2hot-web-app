@@ -118,7 +118,7 @@ import { API } from '../../core/config/api.config';
             Un solo uso · Caja {{ selectedBoxId }}
           </p>
           <p class="otp-expiry-hint">
-            Estado: Pendiente. La caja recibe el despacho y enciende la Peltier; al cerrarla con el pedido dentro se bloquea y el envío pasa a "En ruta".
+            Estado: Pendiente. La caja recibe el despacho: al detectar el pedido activa el electroimán y, al cerrar la tapa, queda bloqueada, el envío pasa a "En ruta" y la Peltier empieza a trabajar.
           </p>
 
           <div class="otp-actions">
