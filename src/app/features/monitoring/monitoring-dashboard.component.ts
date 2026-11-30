@@ -129,9 +129,12 @@ import { NewShipmentModalComponent } from './new-shipment-modal.component';
                 <div class="kv"><span>Paquete</span><strong>{{ l.packagePresent ? 'Detectado' : 'No detectado' }}</strong></div>
                 <div class="kv"><span>Peltier</span><strong>{{ l.peltier === 'enfriando' ? 'Enfriando' : l.peltier === 'calentando' ? 'Calentando' : 'Apagada' }}{{ l.fan ? ' · ventilador encendido' : '' }}</strong></div>
               </ng-container>
-              <ng-template #neverSeen><p class="box-hint">La caja aún no se conectó. Enciéndela con Wi-Fi para que reciba el despacho.</p></ng-template>
+              <ng-template #neverSeen><p class="box-hint">La caja aún no se conectó.</p></ng-template>
               <p *ngIf="selectedShipment.status === 'PENDING'" class="box-hint">
-                Pendiente de carga: la caja ya recibió el despacho. Al cerrar la tapa con el pedido dentro se bloquea y el envío pasa a "En ruta".
+                <ng-container *ngIf="selectedShipment.live?.online; else waitingBox">
+                  Pendiente de carga: al cerrar la tapa con el pedido dentro, la caja se bloquea y el envío pasa a "En ruta".
+                </ng-container>
+                <ng-template #waitingBox>Pendiente: el despacho espera hasta 60 minutos a que la caja se encienda con Wi-Fi.</ng-template>
               </p>
               <button *ngIf="selectedShipment.status === 'PENDING'" type="button" class="btn btn-secondary btn-cancel" [disabled]="cancelling()" (click)="cancel(selectedShipment)">
                 {{ cancelling() ? 'Cancelando…' : 'Cancelar envío' }}
