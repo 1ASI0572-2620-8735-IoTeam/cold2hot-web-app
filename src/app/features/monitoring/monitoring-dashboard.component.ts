@@ -23,11 +23,12 @@ import { NewShipmentModalComponent } from './new-shipment-modal.component';
 
       <app-temperature-strip />
 
-      <section class="list card" aria-label="Envíos en ruta">
+      <section class="list card" aria-label="Envíos activos">
         <div class="list-head">
-          <h3 class="list-title">Envíos en ruta</h3>
+          <h3 class="list-title">Envíos activos</h3>
           <div class="seg" role="tablist" aria-label="Filtro">
             <button type="button" role="tab" [class.on]="activeFilter() === 'ALL'" (click)="setFilter('ALL')">Todos <b>{{ shipments().length }}</b></button>
+            <button type="button" role="tab" [class.on]="activeFilter() === 'PENDING'" (click)="setFilter('PENDING')">Pendientes <b *ngIf="pending()">{{ pending() }}</b></button>
             <button type="button" role="tab" [class.on]="activeFilter() === 'HOT'" (click)="setFilter('HOT')">Caliente</button>
             <button type="button" role="tab" [class.on]="activeFilter() === 'COLD'" (click)="setFilter('COLD')">Frío</button>
             <button type="button" role="tab" [class.on]="activeFilter() === 'BREACH'" (click)="setFilter('BREACH')">Fuera de rango</button>
@@ -58,9 +59,9 @@ import { NewShipmentModalComponent } from './new-shipment-modal.component';
             <strong [class.bad]="s.thermalStatus === 'BREACH'">{{ s.currentTemp === null ? '—' : s.currentTemp + '°' }}</strong>
             <small>{{ s.targetMinTemp }}–{{ s.targetMaxTemp }}°</small>
           </span>
-          <span class="c-box">{{ s.smartBoxId }}</span>
+          <span class="c-box"><i class="net" [class.on]="s.live?.online" [attr.title]="s.live?.online ? 'SmartBox en línea' : 'SmartBox sin señal'"></i>{{ s.smartBoxId }}</span>
           <span class="c-lock"><app-icon [name]="s.lockStatus === 'LOCKED' ? 'lock' : 'unlock'" [size]="15" />{{ s.lockStatus === 'LOCKED' ? 'Cerrado' : 'Abierto' }}</span>
-          <span class="c-state" [class.bad]="s.thermalStatus === 'BREACH'">{{ s.currentTemp === null ? 'Sin lectura' : s.thermalStatus === 'BREACH' ? 'Fuera de rango' : 'En rango' }}</span>
+          <span class="c-state" [class.bad]="s.thermalStatus === 'BREACH' && s.status !== 'PENDING'" [class.wait]="s.status === 'PENDING'">{{ stateLabel(s) }}</span>
           <span class="c-go" aria-hidden="true">↗</span>
         </button>
 
@@ -113,6 +114,31 @@ import { NewShipmentModalComponent } from './new-shipment-modal.component';
               </div>
             </div>
 
+            <!-- Estado de la SmartBox (lo que reporta el ESP32 cada 3 s) -->
+            <div class="box-state card">
+              <div class="box-state-head">
+                <h3 class="chart-title">SmartBox {{ selectedShipment.smartBoxId }}</h3>
+                <span class="status-chip" [ngClass]="selectedShipment.live?.online ? 'chip-ok' : 'chip-neutral'">
+                  {{ selectedShipment.live?.online ? 'En línea' : 'Sin señal' }}<ng-container *ngIf="selectedShipment.live"> · {{ selectedShipment.live.lastSeen }}</ng-container>
+                </span>
+              </div>
+              <ng-container *ngIf="selectedShipment.live as l; else neverSeen">
+                <div class="kv"><span>Etapa</span><strong>{{ stageLabel(l.stage) }}</strong></div>
+                <div class="kv"><span>Cerrojo</span><strong>{{ l.locked ? 'Bloqueado' : 'Liberado' }}</strong></div>
+                <div class="kv"><span>Tapa</span><strong>{{ l.lidOpen ? 'Abierta' : 'Cerrada' }}</strong></div>
+                <div class="kv"><span>Paquete</span><strong>{{ l.packagePresent ? 'Detectado' : 'No detectado' }}</strong></div>
+                <div class="kv"><span>Peltier</span><strong>{{ l.peltier === 'enfriando' ? 'Enfriando' : l.peltier === 'calentando' ? 'Calentando' : 'Apagada' }}{{ l.fan ? ' · ventilador encendido' : '' }}</strong></div>
+              </ng-container>
+              <ng-template #neverSeen><p class="box-hint">La caja aún no se conectó. Enciéndela con Wi-Fi para que reciba el despacho.</p></ng-template>
+              <p *ngIf="selectedShipment.status === 'PENDING'" class="box-hint">
+                Pendiente de carga: la caja ya recibió el despacho. Al cerrar la tapa con el pedido dentro se bloquea y el envío pasa a "En ruta".
+              </p>
+              <button *ngIf="selectedShipment.status === 'PENDING'" type="button" class="btn btn-secondary btn-cancel" [disabled]="cancelling()" (click)="cancel(selectedShipment)">
+                {{ cancelling() ? 'Cancelando…' : 'Cancelar envío' }}
+              </button>
+              <p *ngIf="cancelError()" class="box-error">{{ cancelError() }}</p>
+            </div>
+
             <!-- Gráfico de Telemetría (Curva SVG interactiva) -->
             <div class="chart-section card">
               <h3 class="chart-title">{{ t('track_title') }}</h3>
@@ -157,7 +183,7 @@ import { NewShipmentModalComponent } from './new-shipment-modal.component';
                 <div *ngFor="let log of selectedShipment.history.slice(-5)" class="log-row">
                   <span class="log-time">{{ log.timestamp }}</span>
                   <span class="log-temp font-display">{{ log.temperature }}°C</span>
-                  <span class="log-status font-ok">Transmitido vía 4G/Edge</span>
+                  <span class="log-status font-ok">Registrado por la SmartBox</span>
                 </div>
               </div>
             </div>
@@ -237,6 +263,10 @@ import { NewShipmentModalComponent } from './new-shipment-modal.component';
     .c-lock { display: inline-flex; align-items: center; gap: 6px; }
     .c-state { color: var(--muted); }
     .c-state.bad { color: var(--hot-strong); font-weight: 600; }
+    .c-state.wait { color: var(--warn-strong, #B45309); font-weight: 500; }
+    .c-box { display: inline-flex; align-items: center; gap: 7px; }
+    .net { width: 7px; height: 7px; border-radius: 50%; background: var(--line); flex: none; }
+    .net.on { background: var(--ok); box-shadow: 0 0 0 3px rgba(16, 185, 129, .15); }
     .c-go { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; color: var(--muted); transition: all .2s ease; }
     .more { display: block; margin: 12px auto 8px; border: 1px solid var(--line); background: var(--white); border-radius: 999px; height: 36px; padding: 0 18px; font: inherit; font-size: 13px; color: var(--ink-2); }
     .more:hover { background: var(--ink); color: #fff; border-color: var(--ink); }
@@ -364,6 +394,15 @@ import { NewShipmentModalComponent } from './new-shipment-modal.component';
       padding: 20px;
     }
 
+    .box-state { padding: 20px; display: flex; flex-direction: column; gap: 8px; }
+    .box-state-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .box-state-head .chart-title { margin-bottom: 0; }
+    .kv { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); padding: 6px 0; border-bottom: 1px solid var(--line); }
+    .kv strong { color: var(--ink); font-weight: 600; }
+    .box-hint { font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .btn-cancel { margin-top: 6px; }
+    .box-error { font-size: 12px; color: var(--danger); }
+
     .chart-title {
       font-size: 16px;
       font-weight: 700;
@@ -457,7 +496,10 @@ export class MonitoringDashboardComponent {
   criticalAlerts = this.telemetryService.criticalAlertsCount;
   availableBoxes = this.telemetryService.availableBoxesCount;
 
-  activeFilter = signal<'ALL' | 'HOT' | 'COLD' | 'BREACH'>('ALL');
+  activeFilter = signal<'ALL' | 'PENDING' | 'HOT' | 'COLD' | 'BREACH'>('ALL');
+  pending = this.telemetryService.pendingCount;
+  cancelling = signal(false);
+  cancelError = signal<string | null>(null);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private selectedId: string | null = null;
@@ -497,6 +539,7 @@ export class MonitoringDashboardComponent {
         )
       : this.shipments();
     if (filter === 'ALL') return list;
+    if (filter === 'PENDING') return list.filter(s => s.status === 'PENDING');
     if (filter === 'HOT') return list.filter(s => s.thermalMode === 'HOT');
     if (filter === 'COLD') return list.filter(s => s.thermalMode === 'COLD');
     if (filter === 'BREACH') return list.filter(s => s.thermalStatus === 'BREACH');
@@ -509,8 +552,28 @@ export class MonitoringDashboardComponent {
 
   trackShipment = (_: number, s: Shipment) => s.id;
 
-  setFilter(filter: 'ALL' | 'HOT' | 'COLD' | 'BREACH') {
+  setFilter(filter: 'ALL' | 'PENDING' | 'HOT' | 'COLD' | 'BREACH') {
     this.activeFilter.set(filter);
+  }
+
+  stateLabel(s: Shipment): string {
+    if (s.status === 'PENDING') return 'Esperando carga';
+    if (s.currentTemp === null) return 'Sin lectura';
+    return s.thermalStatus === 'BREACH' ? 'Fuera de rango' : 'En rango';
+  }
+
+  stageLabel(stage: string | null): string {
+    return stage === 'cargando' ? 'Esperando el pedido' : stage === 'en_ruta' ? 'Bloqueada en ruta' : stage === 'desbloqueada' ? 'Desbloqueada con OTP' : 'Libre';
+  }
+
+  async cancel(s: Shipment) {
+    if (!confirm(`¿Cancelar el envío ${s.id}? La caja ${s.smartBoxId} quedará libre.`)) return;
+    this.cancelling.set(true);
+    this.cancelError.set(null);
+    const res = await this.telemetryService.cancelShipment(s.id);
+    this.cancelling.set(false);
+    if (res.ok) this.selectedShipment = null;
+    else this.cancelError.set(res.error ?? 'No se pudo cancelar el envío.');
   }
 
   otp = signal<{ code: string; state: 'ACTIVE' | 'USED' | 'EXPIRED' | 'REVOKED' } | null>(null);

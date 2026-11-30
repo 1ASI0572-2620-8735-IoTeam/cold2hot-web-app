@@ -8,6 +8,22 @@ export interface ThermalReading {
   temperature: number;
 }
 
+/** Etapa que reporta el firmware de la SmartBox. */
+export type BoxStage = 'libre' | 'cargando' | 'en_ruta' | 'desbloqueada';
+
+/** Estado en vivo de la caja (GET /containers/smartboxes/{id}/live): el ESP32 lo envía cada 3 s. */
+export interface BoxLive {
+  online: boolean;
+  lastSeen: string;
+  temperature: number | null;
+  lidOpen: boolean;
+  packagePresent: boolean;
+  locked: boolean;
+  stage: BoxStage | null;
+  peltier: 'off' | 'enfriando' | 'calentando' | null;
+  fan: boolean;
+}
+
 export interface Shipment {
   id: string; // e.g. #C2H-10482
   customerAddress: string;
@@ -25,6 +41,8 @@ export interface Shipment {
   otpCode: string;
   lidOpen: boolean;
   history: ThermalReading[];
+  /** Estado en vivo de la caja asignada; null si nunca se conectó. */
+  live: BoxLive | null;
 }
 
 export interface SmartBox {
@@ -35,6 +53,7 @@ export interface SmartBox {
   status: 'AVAILABLE' | 'IN_TRANSIT' | 'MAINTENANCE' | 'DECOMMISSIONED';
   assignedShipmentId?: string;
   lastHeartbeat: string;
+  live: BoxLive | null;
 }
 
 export type AlertSource = 'telemetry' | 'security' | 'containers';
@@ -44,7 +63,7 @@ export interface AlertItem {
   source: AlertSource;
   shipmentId: string;
   smartBoxId: string;
-  type: 'TEMP_BREACH' | 'LID_OPEN' | 'UNAUTHORIZED_ACCESS' | 'LOW_BATTERY';
+  type: 'TEMP_BREACH' | 'LID_OPEN' | 'UNAUTHORIZED_ACCESS' | 'LOW_BATTERY' | 'SENSOR_FAULT';
   severity: 'INFO' | 'WARNING' | 'CRITICAL';
   message: string;
   timestamp: string;
@@ -63,7 +82,7 @@ export interface AuditReport {
   maxTemp: number;
   smartBoxId: string;
   operatorName: string;
-  status: 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED';
+  status: 'PENDING' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED';
   otpCode: string;
   createdAt: string;
   deliveredAt: string | null;

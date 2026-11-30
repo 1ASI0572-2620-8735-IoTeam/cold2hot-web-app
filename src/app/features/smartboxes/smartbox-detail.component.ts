@@ -12,7 +12,15 @@ const ALERT_TITLES: Record<AlertItem['type'], string> = {
   TEMP_BREACH: 'Desvío térmico',
   LID_OPEN: 'Tapa abierta',
   UNAUTHORIZED_ACCESS: 'Apertura no autorizada',
-  LOW_BATTERY: 'Batería baja'
+  LOW_BATTERY: 'Batería baja',
+  SENSOR_FAULT: 'Falla del sensor'
+};
+
+const STAGE_LABEL: Record<string, string> = {
+  libre: 'Caja libre',
+  cargando: 'Esperando el pedido',
+  en_ruta: 'Bloqueada en ruta',
+  desbloqueada: 'Desbloqueada con OTP'
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -33,7 +41,7 @@ const STATUS_LABEL: Record<string, string> = {
         <div>
           <a routerLink="/dashboard/smartboxes" class="back">← Cajas</a>
           <h2 class="title">{{ b.id }}</h2>
-          <p class="sub"><i class="dot" [class.on]="b.status === 'IN_TRANSIT'"></i>{{ statusLabel() }} · {{ b.serialNumber }}</p>
+          <p class="sub"><i class="dot" [class.on]="b.status === 'IN_TRANSIT'"></i>{{ statusLabel() }} · {{ b.serialNumber }} · {{ b.live?.online ? 'En línea' : 'Sin señal' }}</p>
         </div>
         <a *ngIf="shipment() as s" class="btn btn-dark" routerLink="/dashboard/monitoring" [queryParams]="{ envio: s.id.replace('#', '') }">Ver envío {{ s.id }}</a>
       </header>
@@ -74,11 +82,11 @@ const STATUS_LABEL: Record<string, string> = {
           <div class="k-head"><span class="k-label">Cerrojo</span></div>
           <div class="k-body">
             <span class="k-num sm">{{ lockLabel() }}</span>
-            <span class="lock-ico" [class.open]="shipment()?.lockStatus === 'UNLOCKED'">
-              <app-icon [name]="shipment()?.lockStatus === 'UNLOCKED' ? 'unlock' : 'lock'" [size]="24" />
+            <span class="lock-ico" [class.open]="!locked()">
+              <app-icon [name]="locked() ? 'lock' : 'unlock'" [size]="24" />
             </span>
           </div>
-          <span class="k-foot">{{ shipment() ? 'OTP de un solo uso' : 'En espera' }}</span>
+          <span class="k-foot">{{ b.live?.online ? stageLabel(b.live!.stage) : shipment() ? 'OTP de un solo uso' : 'En espera' }}</span>
         </section>
 
         <section class="card k k-alert" [appReveal]="4">
@@ -111,13 +119,18 @@ const STATUS_LABEL: Record<string, string> = {
           <ng-template #noreads><p class="muted">Aún no hay lecturas.</p></ng-template>
           <div class="row-line"><span>MAC</span><strong class="mono">{{ b.macAddress }}</strong></div>
           <div class="row-line"><span>Latido</span><strong>{{ b.lastHeartbeat }}</strong></div>
+          <ng-container *ngIf="b.live as l">
+            <div class="row-line"><span>Tapa</span><strong>{{ l.lidOpen ? 'Abierta' : 'Cerrada' }}</strong></div>
+            <div class="row-line"><span>Paquete</span><strong>{{ l.packagePresent ? 'Detectado' : 'No detectado' }}</strong></div>
+            <div class="row-line"><span>Peltier</span><strong>{{ peltierLabel(l.peltier) }}{{ l.fan ? ' · ventilador' : '' }}</strong></div>
+          </ng-container>
         </section>
 
         <section class="card panel" [appReveal]="7">
           <h3>Últimas alertas</h3>
           <p *ngIf="!boxAlerts().length" class="muted">Todo en orden.</p>
           <div *ngFor="let a of boxAlerts().slice(0, 3); trackBy: trackAlert" class="al" [class.done]="a.resolved">
-            <span class="al-ico"><app-icon [name]="a.type === 'LOW_BATTERY' ? 'battery' : a.type === 'TEMP_BREACH' ? 'thermometer' : 'unlock'" [size]="17" /></span>
+            <span class="al-ico"><app-icon [name]="a.type === 'LOW_BATTERY' ? 'battery' : a.type === 'TEMP_BREACH' || a.type === 'SENSOR_FAULT' ? 'thermometer' : 'unlock'" [size]="17" /></span>
             <span class="al-main"><strong>{{ title(a) }}</strong><small>{{ a.timestamp }}</small></span>
             <span class="al-state">{{ a.resolved ? 'Atendida' : 'Abierta' }}</span>
           </div>
@@ -226,9 +239,12 @@ export class SmartBoxDetailComponent {
 
   box = computed(() => this.telemetry.smartBoxes().find(b => b.id === this.id()) ?? null);
   shipment = computed(() => this.telemetry.shipments().find(s => s.smartBoxId === this.id()) ?? null);
-  temp = computed(() => this.shipment()?.currentTemp ?? null);
+  private live = computed(() => (this.box()?.live?.online ? this.box()!.live : null));
+  temp = computed(() => this.live()?.temperature ?? this.shipment()?.currentTemp ?? null);
+  locked = computed(() => (this.live() ? this.live()!.locked : this.shipment()?.lockStatus !== 'UNLOCKED'));
   statusLabel = computed(() => STATUS_LABEL[this.box()?.status ?? ''] ?? '');
   lockLabel = computed(() => {
+    if (this.live()) return this.live()!.locked ? 'Cerrado' : 'Abierto';
     const s = this.shipment();
     return !s ? '—' : s.lockStatus === 'LOCKED' ? 'Cerrado' : 'Abierto';
   });
@@ -255,6 +271,8 @@ export class SmartBoxDetailComponent {
   });
 
   title = (a: AlertItem) => ALERT_TITLES[a.type] ?? a.type;
+  stageLabel = (s: string | null) => STAGE_LABEL[s ?? ''] ?? 'En línea';
+  peltierLabel = (p: string | null) => (p === 'enfriando' ? 'Enfriando' : p === 'calentando' ? 'Calentando' : 'Apagada');
   trackIndex = (i: number) => i;
   trackAlert = (_: number, a: { id: string }) => a.id;
 }

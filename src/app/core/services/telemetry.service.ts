@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { API } from '../config/api.config';
-import { AlertItem, AuditReport, Shipment, SmartBox, ThermalReading } from '../models/shipment.model';
+import { AlertItem, AuditReport, BoxLive, Shipment, SmartBox, ThermalReading } from '../models/shipment.model';
 import { AuthService, errorMessage } from './auth.service';
 
 export interface ApiOrder {
@@ -40,6 +40,19 @@ interface ApiBox {
   batteryLevel: number;
   lastHeartbeat: string | null;
 }
+interface ApiLive {
+  online: boolean;
+  lastSeenAt: string | null;
+  state: {
+    temperature?: number | null;
+    lidOpen?: boolean;
+    packagePresent?: boolean;
+    locked?: boolean;
+    state?: BoxLive['stage'];
+    peltier?: BoxLive['peltier'];
+    fan?: boolean;
+  } | null;
+}
 interface ApiAlert {
   alertId: string;
   type: AlertItem['type'] | 'THERMAL_BREACH';
@@ -73,6 +86,22 @@ const relative = (iso: string | null): string => {
   return min < 60 ? `hace ${min} min` : `hace ${Math.floor(min / 60)} h`;
 };
 
+const toLive = (l: ApiLive | null): BoxLive | null => {
+  if (!l || !l.lastSeenAt) return null;
+  const st = l.state ?? {};
+  return {
+    online: l.online,
+    lastSeen: relative(l.lastSeenAt),
+    temperature: typeof st.temperature === 'number' ? Math.round(st.temperature * 10) / 10 : null,
+    lidOpen: !!st.lidOpen,
+    packagePresent: !!st.packagePresent,
+    locked: !!st.locked,
+    stage: st.state ?? null,
+    peltier: st.peltier ?? null,
+    fan: !!st.fan
+  };
+};
+
 /**
  * Estado de la plataforma obtenido del backend (a través del API Gateway) mediante polling.
  * Expone los signals que consumen las vistas.
@@ -97,7 +126,8 @@ export class TelemetryService {
   readonly connectionError = this.errorSignal.asReadonly();
 
   readonly totalActive = computed(() => this.shipmentsSignal().length);
-  readonly inTransitCount = computed(() => this.shipmentsSignal().filter(s => s.status === 'IN_TRANSIT').length);
+  readonly inTransitCount = computed(() => this.shipmentsSignal().filter(s => s.status === 'IN_TRANSIT' || s.status === 'CRITICAL').length);
+  readonly pendingCount = computed(() => this.shipmentsSignal().filter(s => s.status === 'PENDING').length);
   readonly criticalAlertsCount = computed(() => this.alertsSignal().filter(a => !a.resolved && a.severity === 'CRITICAL').length);
   readonly availableBoxesCount = computed(() => this.smartBoxesSignal().filter(b => b.status === 'AVAILABLE').length);
 
@@ -161,7 +191,8 @@ export class TelemetryService {
   private async load() {
     const get = <T>(url: string) => firstValueFrom(this.http.get<T>(url));
     const [ships, boxes, telAlerts, secAlerts, boxAlerts] = await Promise.all([
-      this.safe(get<ApiOrder[]>(`${API.orders}?status=IN_TRANSIT`), [] as ApiOrder[]),
+      // Envíos activos: pendientes de carga (CREATED) y en ruta (IN_TRANSIT)
+      this.safe(get<ApiOrder[]>(`${API.orders}/active`), [] as ApiOrder[]),
       this.safe(get<ApiBox[]>(`${API.containers}/smartboxes`), [] as ApiBox[]),
       this.safe(get<ApiAlert[]>(`${API.telemetry}/alerts?limit=${ALERTS_LIMIT}`), [] as ApiAlert[]),
       this.safe(get<ApiAlert[]>(`${API.security}/alerts`), [] as ApiAlert[]),
@@ -173,6 +204,12 @@ export class TelemetryService {
       return;
     }
     if (this.errorSignal() !== null) this.errorSignal.set(null);
+
+    // Estado en vivo de cada caja (lo que el ESP32 reportó en su última sincronización)
+    const lives = await Promise.all(
+      boxes.data.map(b => this.safe(get<ApiLive>(`${API.containers}/smartboxes/${b.boxId}/live`), null as ApiLive | null))
+    );
+    const liveByBox = new Map(boxes.data.map((b, i) => [b.boxId, toLive(lives[i].data)]));
 
     // SmartBoxes
     const active = ships.data;
@@ -186,7 +223,8 @@ export class TelemetryService {
           batteryLevel: b.batteryLevel,
           status: b.status,
           assignedShipmentId: assigned ? '#' + assigned.orderId : undefined,
-          lastHeartbeat: relative(b.lastHeartbeat)
+          lastHeartbeat: relative(b.lastHeartbeat),
+          live: liveByBox.get(b.boxId) ?? null
         };
       })
     );
@@ -241,7 +279,9 @@ export class TelemetryService {
     this.update(this.shipmentsSignal,
       details.map(({ s, readings, lock }) => {
         const last = readings[readings.length - 1];
-        const temp = last ? last.temperature : null;
+        const live = liveByBox.get(s.smartBoxId) ?? null;
+        const real = live?.online ? live : null; // con la caja en línea manda su lectura en vivo
+        const temp = real && real.temperature !== null ? real.temperature : last ? last.temperature : null;
         const { minTemperature: lo, maxTemperature: hi } = s.thermalProfile;
         const breach = temp !== null && (temp < lo || temp > hi);
         const history: ThermalReading[] = readings.map(r => ({ timestamp: time(r.timestamp), temperature: r.temperature }));
@@ -255,12 +295,13 @@ export class TelemetryService {
           thermalStatus: breach ? 'BREACH' : 'OPTIMAL',
           operatorName: s.operatorName,
           smartBoxId: s.smartBoxId,
-          lockStatus: lock,
+          lockStatus: real ? (real.locked ? 'LOCKED' : 'UNLOCKED') : lock,
           batteryLevel: boxById.get(s.smartBoxId)?.batteryLevel ?? 0,
-          status: breach ? 'CRITICAL' : 'IN_TRANSIT',
+          status: s.status === 'CREATED' ? 'PENDING' : breach ? 'CRITICAL' : 'IN_TRANSIT',
           otpCode: '',
-          lidOpen: !!last?.lidOpen,
-          history
+          lidOpen: real ? real.lidOpen : !!last?.lidOpen,
+          history,
+          live
         } as Shipment;
       })
     );
@@ -289,6 +330,17 @@ export class TelemetryService {
       );
       this.refresh();
       return { ok: true, otpCode: res.otp?.code, shipmentId: res.orderId };
+    } catch (err) {
+      return { ok: false, error: errorMessage(err) };
+    }
+  }
+
+  /** Cancela un envío que todavía no salió: libera la caja y le avisa al ESP32. */
+  async cancelShipment(displayId: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      await firstValueFrom(this.http.patch(`${API.orders}/${displayId.replace('#', '')}/status`, { status: 'CANCELLED' }));
+      this.refresh();
+      return { ok: true };
     } catch (err) {
       return { ok: false, error: errorMessage(err) };
     }
@@ -361,7 +413,7 @@ export class TelemetryService {
           maxTemp: o.thermalProfile.maxTemperature,
           smartBoxId: o.smartBoxId,
           operatorName: o.operatorName,
-          status: o.status === 'DELIVERED' ? 'DELIVERED' : o.status === 'CANCELLED' ? 'CANCELLED' : 'IN_TRANSIT',
+          status: o.status === 'DELIVERED' ? 'DELIVERED' : o.status === 'CANCELLED' ? 'CANCELLED' : o.status === 'CREATED' ? 'PENDING' : 'IN_TRANSIT',
           otpCode: '',
           createdAt: o.createdAt,
           deliveredAt: o.deliveredAt,

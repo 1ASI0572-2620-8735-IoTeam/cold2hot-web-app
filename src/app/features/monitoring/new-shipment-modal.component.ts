@@ -117,6 +117,9 @@ import { API } from '../../core/config/api.config';
           <p class="otp-expiry-hint">
             Un solo uso · Caja {{ selectedBoxId }}
           </p>
+          <p class="otp-expiry-hint">
+            Estado: Pendiente. La caja recibe el despacho y enciende la Peltier; al cerrarla con el pedido dentro se bloquea y el envío pasa a "En ruta".
+          </p>
 
           <div class="otp-actions">
             <button type="button" class="btn btn-secondary" (click)="copyOtp()">
