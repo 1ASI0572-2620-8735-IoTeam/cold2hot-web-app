@@ -18,9 +18,9 @@ const ALERT_TITLES: Record<AlertItem['type'], string> = {
 
 const STAGE_LABEL: Record<string, string> = {
   libre: 'Caja libre',
-  cargando: 'Esperando el pedido',
-  en_ruta: 'Bloqueada en ruta',
-  desbloqueada: 'Desbloqueada con OTP'
+  cargando: 'Esperando la carga',
+  en_ruta: 'En ruta, cerrojo bloqueado',
+  desbloqueada: 'Cerrojo liberado con OTP'
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -120,8 +120,7 @@ const STATUS_LABEL: Record<string, string> = {
           <div class="row-line"><span>MAC</span><strong class="mono">{{ b.macAddress }}</strong></div>
           <div class="row-line"><span>Latido</span><strong>{{ b.lastHeartbeat }}</strong></div>
           <ng-container *ngIf="b.live as l">
-            <div class="row-line"><span>Tapa</span><strong>{{ l.lidOpen ? 'Abierta' : 'Cerrada' }}</strong></div>
-            <div class="row-line"><span>Paquete</span><strong>{{ l.packagePresent ? 'Detectado' : 'No detectado' }}</strong></div>
+            <div class="row-line"><span>Carga</span><strong>{{ l.packagePresent ? 'Detectada' : 'Sin carga' }}</strong></div>
             <div class="row-line"><span>Peltier</span><strong>{{ peltierLabel(l.peltier) }}{{ l.fan ? ' · ventilador' : '' }}</strong></div>
           </ng-container>
         </section>
